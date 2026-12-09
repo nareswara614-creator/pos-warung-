@@ -1,1 +1,23 @@
-1
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon sementara (toko warung). Ganti dengan ikon sendiri kapan saja. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#009688"
+        android:pathData="M24,0 H84 A24,24 0 0 1 108,24 V84 A24,24 0 0 1 84,108 H24 A24,24 0 0 1 0,84 V24 A24,24 0 0 1 24,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,34 H82 L86,48 H22 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,50 H80 V84 H28 Z" />
+    <path
+        android:fillColor="#009688"
+        android:pathData="M48,60 H60 V84 H48 Z" />
+    <path
+        android:fillColor="#009688"
+        android:pathData="M33,58 H43 V70 H33 Z M65,58 H75 V70 H65 Z" />
+</vector>
