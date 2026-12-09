@@ -1,1 +1,11 @@
-1
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema saat proses aplikasi mulai (sebelum frame Flutter pertama tergambar) -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Tema di belakang UI Flutter selama aplikasi berjalan -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>
