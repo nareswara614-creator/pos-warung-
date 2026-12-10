@@ -4,16 +4,22 @@ class AiVisionService {
   final AppDatabase? db;
   final String? apiKey;
   final Uri? visionEndpoint;
-  final String Function()? authTokenProvider;
 
   const AiVisionService({
     this.db,
     this.apiKey,
     this.visionEndpoint,
-    this.authTokenProvider,
   });
 
-  Future<String> scanLabel(String imagePath) async {
-    return '';
+  Future<Product?> findProductByBarcode(String barcode, {String storeId = 'store_01'}) async {
+    if (db == null) return null;
+    final clean = barcode.trim();
+    if (clean.isEmpty) return null;
+
+    final matches = await (db!.select(db!.products)
+          ..where((p) => p.storeId.equals(storeId) & p.barcode.equals(clean))
+          ..limit(1))
+        .get();
+    return matches.isNotEmpty ? matches.first : null;
   }
 }
