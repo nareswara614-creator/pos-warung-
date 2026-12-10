@@ -1,20 +1,79 @@
-class ThermalPrinterService {
-  bool isConnected = false;
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
 
-  Future<bool> connect(String address) async {
-    isConnected = true;
-    return isConnected;
+class ThermalPrinterService {
+  BluetoothConnection? _connection;
+  BluetoothDevice? connectedDevice;
+
+  bool get isConnected => _connection != null && _connection!.isConnected;
+
+  Future<List<BluetoothDevice>> getBondedDevices() async {
+    try {
+      return await FlutterBluetoothSerial.instance.getBondedDevices();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<bool> connect(BluetoothDevice device) async {
+    try {
+      await disconnect();
+      _connection = await BluetoothConnection.toAddress(device.address);
+      connectedDevice = device;
+      return isConnected;
+    } catch (_) {
+      connectedDevice = null;
+      return false;
+    }
   }
 
   Future<void> disconnect() async {
-    isConnected = false;
+    try {
+      await _connection?.close();
+    } catch (_) {}
+    _connection = null;
+    connectedDevice = null;
   }
 
-  Future<void> printText(String text) async {
-    // Kirim data ke printer thermal Bluetooth / ESC-POS
+  Future<bool> printReceipt({
+    required String storeName,
+    required String invoiceCode,
+    required List<Map<String, dynamic>> items,
+    required int totalAmount,
+    required int paidAmount,
+    required int changeAmount,
+    required String paymentLabel,
+  }) async {
+    if (!isConnected) return false;
+    try {
+      final sb = StringBuffer();
+      sb.writeln(storeName.toUpperCase());
+      sb.writeln('No: $invoiceCode');
+      sb.writeln('Bayar: $paymentLabel');
+      sb.writeln('--------------------------------');
+      for (final item in items) {
+        sb.writeln('${item['name']}');
+        sb.writeln('  ${item['qty']} x ${item['price']} = ${item['subtotal']}');
+      }
+      sb.writeln('--------------------------------');
+      sb.writeln('TOTAL   : Rp $totalAmount');
+      sb.writeln('BAYAR   : Rp $paidAmount');
+      sb.writeln('KEMBALI : Rp $changeAmount');
+      sb.writeln('Terima kasih telah berbelanja!
+
+
+');
+
+      _connection!.output.add(Uint8List.fromList(utf8.encode(sb.toString())));
+      await _connection!.output.allSent;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void dispose() {
-    isConnected = false;
+    disconnect();
   }
 }
