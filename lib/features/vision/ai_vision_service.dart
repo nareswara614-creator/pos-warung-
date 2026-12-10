@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import '../../db/app_database.dart';
 
 class AiVisionService {
