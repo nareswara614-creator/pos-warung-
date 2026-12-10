@@ -39,7 +39,7 @@ class ThermalPrinterService {
   Future<bool> printReceipt({
     required String storeName,
     required String invoiceCode,
-    required List<Map<String, dynamic>> items,
+    required List> items,
     required int totalAmount,
     required int paidAmount,
     required int changeAmount,
@@ -60,10 +60,9 @@ class ThermalPrinterService {
       sb.writeln('TOTAL   : Rp $totalAmount');
       sb.writeln('BAYAR   : Rp $paidAmount');
       sb.writeln('KEMBALI : Rp $changeAmount');
-      sb.writeln('Terima kasih telah berbelanja!
-
-
-');
+      sb.writeln('Terima kasih telah berbelanja!');
+      sb.writeln('');
+      sb.writeln('');
 
       _connection!.output.add(Uint8List.fromList(utf8.encode(sb.toString())));
       await _connection!.output.allSent;
