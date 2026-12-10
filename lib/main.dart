@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'db/app_database.dart';
 import 'db/sample_warung_seeder.dart';
-import 'features/backup/backup_screen.dart';
 import 'features/crm/crm_screen.dart';
 import 'features/hardware/thermal_printer_service.dart';
 import 'features/inventory/inventory_screen.dart';
@@ -9,202 +8,169 @@ import 'features/pos/pos_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/shift/shift_screen.dart';
 import 'features/vision/ai_vision_service.dart';
-import 'features/vision/vision_scan_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PosWarungApp());
+  final db = AppDatabase();
+  await SampleWarungSeeder.seedIfEmpty(db, storeId: 'store_01');
+  runApp(PosWarungApp(db: db));
 }
 
 class PosWarungApp extends StatelessWidget {
-  const PosWarungApp({super.key});
+  final AppDatabase db;
+
+  const PosWarungApp({super.key, required this.db});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'POS Warung Full Offline',
+      title: 'POS Warung Offline',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
-      home: const PosShellPage(),
+      home: HomeShell(db: db),
     );
   }
 }
 
-class PosShellPage extends StatefulWidget {
-  const PosShellPage({super.key});
+class HomeShell extends StatefulWidget {
+  final AppDatabase db;
+
+  const HomeShell({super.key, required this.db});
 
   @override
-  State<PosShellPage> createState() => _PosShellPageState();
+  State<HomeShell> createState() => _HomeShellState();
 }
 
-class _PosShellPageState extends State<PosShellPage> {
-  final AppDatabase _db = AppDatabase();
-  final ThermalPrinterService _printerService = ThermalPrinterService();
-  final List<StoreOption> _stores = const [
-    StoreOption(id: 'STORE_1', name: 'Warung Pusat'),
-    StoreOption(id: 'STORE_2', name: 'Warung Cabang 2'),
-  ];
-
-  late final AiVisionService _visionService;
-
-  String _activeStoreId = 'STORE_1';
+class _HomeShellState extends State<HomeShell> {
+  final String _activeStoreId = 'store_01';
+  final String _activeStoreName = 'Warung Berkah Mandiri';
   UserRole _viewerRole = UserRole.owner;
-  Shift? _activeShift;
-  int _navIndex = 0;
+  int _selectedIndex = 0;
 
-  final String _actorId = 'USR_01';
-  final String _actorName = 'Admin / Kasir Utama';
+  late final ThermalPrinterService _printerService;
+  late final AiVisionService _visionService;
+  Shift? _activeShift;
 
   @override
   void initState() {
     super.initState();
-    _visionService = AiVisionService(
-      db: _db,
-      visionEndpoint: Uri.parse('https://api.contoh-pos-warung.local/v1/vision'),
-      authTokenProvider: () => 'LOCAL_DEVICE_SESSION',
-    );
-    SampleWarungSeeder(_db).seedIfEmpty(storeId: _activeStoreId).then((_) {
-      if (mounted) setState(() {});
-    });
+    _printerService = ThermalPrinterService();
+    _visionService = AiVisionService(db: widget.db);
+    _loadActiveShift();
   }
 
   @override
   void dispose() {
     _printerService.dispose();
-    _db.close();
     super.dispose();
   }
 
-  String get _activeStoreName => _stores
-      .firstWhere((s) => s.id == _activeStoreId, orElse: () => _stores.first)
-      .name;
+  Future<void> _loadActiveShift() async {
+    final openShifts = await (widget.db.select(widget.db.shifts)
+          ..where((s) => s.storeId.equals(_activeStoreId) & s.closedAt.isNull())
+          ..orderBy([(s) => OrderingTerm.desc(s.openedAt)])
+          ..limit(1))
+        .get();
+    if (mounted) {
+      setState(() {
+        _activeShift = openShifts.isNotEmpty ? openShifts.first : null;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = MediaQuery.of(context).size.width >= 800;
-
-    final pages = [
+    final screens = <Widget>[
       PosScreen(
-        db: _db,
-        storeId: _activeStoreId,
-        storeName: _activeStoreName,
-        shiftId: _activeShift?.id ?? 'SHIFT_STANDBY',
-        cashierId: _actorId,
-        cashierName: _actorName,
-        viewerRole: _viewerRole,
+        db: widget.db,
         printerService: _printerService,
-      ),
-      ShiftScreen(
-        db: _db,
-        storeId: _activeStoreId,
-        storeName: _activeStoreName,
-        actorId: _actorId,
-        actorName: _actorName,
+        viewerRole: _viewerRole,
         activeShift: _activeShift,
-        onShiftChanged: (s) => setState(() => _activeShift = s),
-      ),
-      CrmScreen(
-        db: _db,
         storeId: _activeStoreId,
         storeName: _activeStoreName,
-        actorId: _actorId,
-        actorName: _actorName,
-        viewerRole: _viewerRole,
-      ),
-      ReportsScreen(
-        db: _db,
-        storeId: _activeStoreId,
-        storeName: _activeStoreName,
-        viewerRole: _viewerRole,
+        visionService: _visionService,
       ),
       InventoryScreen(
-        db: _db,
-        stores: _stores,
-        activeStoreId: _activeStoreId,
+        db: widget.db,
         viewerRole: _viewerRole,
-        onStoreChanged: (id) => setState(() {
-          _activeStoreId = id;
-          _activeShift = null;
-        }),
-        onRoleChanged: (role) => setState(() => _viewerRole = role),
-      ),
-      BackupScreen(
-        db: _db,
         activeStoreId: _activeStoreId,
-        activeStoreName: _activeStoreName,
-        viewerRole: _viewerRole,
       ),
-    ];
-
-    const destinations = [
-      NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Kasir'),
-      NavigationDestination(icon: Icon(Icons.schedule), label: 'Shift'),
-      NavigationDestination(icon: Icon(Icons.people_alt), label: 'CRM/Bon'),
-      NavigationDestination(icon: Icon(Icons.assessment), label: 'Laporan'),
-      NavigationDestination(icon: Icon(Icons.storefront), label: 'Toko/Stok'),
-      NavigationDestination(icon: Icon(Icons.bluetooth_audio), label: 'Backup'),
+      CrmScreen(
+        db: widget.db,
+        viewerRole: _viewerRole,
+        storeId: _activeStoreId,
+        storeName: _activeStoreName,
+      ),
+      ReportsScreen(
+        db: widget.db,
+        viewerRole: _viewerRole,
+        storeId: _activeStoreId,
+        storeName: _activeStoreName,
+      ),
+      ShiftScreen(
+        db: widget.db,
+        storeId: _activeStoreId,
+        viewerRole: _viewerRole,
+        onShiftChanged: _loadActiveShift,
+      ),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('$_activeStoreName • ${_viewerRole.name.toUpperCase()}'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_activeStoreName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(
+              _activeShift != null
+                  ? 'Shift Aktif: ${_activeShift!.cashierName}'
+                  : 'Shift Belum Dibuka',
+              style: TextStyle(
+                fontSize: 11,
+                color: _activeShift != null ? Colors.green.shade700 : Colors.orange.shade800,
+              ),
+            ),
+          ],
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.document_scanner),
-            tooltip: 'AI Vision Scan',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => VisionScanScreen(
-                    visionService: _visionService,
-                    db: _db,
-                    storeId: _activeStoreId,
-                    actorId: _actorId,
-                    actorName: _actorName,
-                    role: _viewerRole,
-                  ),
-                ),
-              ).then((_) => setState(() {}));
-            },
+          DropdownButtonHideUnderline(
+            child: DropdownButton<UserRole>(
+              value: _viewerRole,
+              items: const [
+                DropdownMenuItem(value: UserRole.owner, child: Text('Owner')),
+                DropdownMenuItem(value: UserRole.cashier, child: Text('Kasir')),
+              ],
+              onChanged: (role) {
+                if (role != null) {
+                  setState(() => _viewerRole = role);
+                }
+              },
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.bluetooth_audio),
-            tooltip: 'Backup & Kirim File (Bluetooth)',
-            onPressed: () => setState(() => _navIndex = 5),
-          ),
+          const SizedBox(width: 8),
         ],
       ),
-      body: isTablet
-          ? Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: _navIndex,
-                  labelType: NavigationRailLabelType.all,
-                  onDestinationSelected: (i) => setState(() => _navIndex = i),
-                  destinations: destinations
-                      .map((d) => NavigationRailDestination(
-                            icon: d.icon,
-                            label: Text(d.label),
-                          ))
-                      .toList(),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: pages[_navIndex]),
-              ],
-            )
-          : pages[_navIndex],
-      bottomNavigationBar: isTablet
-          ? null
-          : NavigationBar(
-              selectedIndex: _navIndex,
-              labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-              onDestinationSelected: (i) => setState(() => _navIndex = i),
-              destinations: destinations,
-            ),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: screens,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (idx) {
+          setState(() => _selectedIndex = idx);
+          if (idx == 0) _loadActiveShift();
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Kasir'),
+          NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Barang'),
+          NavigationDestination(icon: Icon(Icons.people), label: 'Hutang/CRM'),
+          NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Laporan'),
+          NavigationDestination(icon: Icon(Icons.lock_clock), label: 'Shift'),
+        ],
+      ),
     );
   }
 }
